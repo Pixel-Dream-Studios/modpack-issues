@@ -18,6 +18,7 @@ body:
     attributes:
       label: Modpack
       options:
+        - Alshanex Magic Modpack
         - Arcadia Shadowfall
         - Avalon Reborn
         - "Create: Industrialized Tech"

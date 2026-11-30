@@ -24,6 +24,7 @@ jobs:
           script: |
             const packs = {
               // names: what the text must contain, all of it, to name the pack when the form does not.
+              'Alshanex Magic Modpack':      { label: 'alshanex-magic-modpack', dev: 'Alshanex', names: [/alshanex/i] },
               'Arcadia Shadowfall':          { label: 'arcadia-shadowfall', dev: 'Bandit-bytes', names: [/arcadia|shadowfall/i] },
               'Avalon Reborn':               { label: 'avalon-reborn', dev: 'GammaNe0', names: [/avalon/i] },
               'Create: Industrialized Tech': { label: 'create-industrialized-tech', dev: 'VeroxUniverse', names: [/industrialized tech/i] },
