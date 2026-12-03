@@ -39,17 +39,69 @@ jobs:
             const have = issue.labels.map(l => l.name);
             const ours = new Set(Object.values(packs).map(p => p.label));
 
-            // Anyone can write a title: no pings, and no markdown that breaks the link.
+            // Anyone can write a title: no pings, no link previews, and no markdown injection.
+            const escapeMd = (s) =>
+              String(s || '')
+                .replace(/\s+/g, ' ')
+                .trim()
+                .replace(/[\\`*_~|[\]()<>#>]/g, '\\$&')
+                .replace(/^[-+]/, '\\$&');
+
             async function post(status, name) {
               if (!process.env.DISCORD_WEBHOOK) return;
-              const title = issue.title.replace(/[\\`*_~|[\]()]/g, '\\$&');
-              const res = await fetch(process.env.DISCORD_WEBHOOK, {
+              const isFeature = issue.type?.name === 'Feature';
+              const isBug = issue.type?.name === 'Bug';
+              const styles = {
+                New: isFeature
+                  ? { label: '💡 New Suggestion', color: 0xFDE047, meta: 'Suggested by', actor: issue.user?.login }
+                  : isBug
+                    ? { label: '🐛 New Bug', color: 0xF97316, meta: 'Reported by', actor: issue.user?.login }
+                    : { label: '📋 New Issue', color: 0xF92B7D, meta: 'Opened by', actor: issue.user?.login },
+                Fixed:  { label: '✅ Fixed',  color: 0x22C55E, meta: 'Closed by', actor: context.payload.sender?.login },
+                Done:   { label: '✅ Done',   color: 0x22C55E, meta: 'Closed by', actor: context.payload.sender?.login },
+                Closed: { label: '🚫 Closed', color: 0xEF4444, meta: 'Closed by', actor: context.payload.sender?.login },
+              };
+              const style = styles[status] || styles.New;
+              const rawTitle = String(issue.title || '').replace(/\s+/g, ' ').trim();
+              const clipped = rawTitle.length > 200 ? `${rawTitle.slice(0, 197)}...` : rawTitle;
+              const lines = [
+                `### ${style.label} · ${name}`,
+                escapeMd(clipped),
+              ];
+              if (style.actor) lines.push(`-# ${style.meta} ${escapeMd(style.actor)}`);
+
+              // Non-application-owned webhooks require ?with_components=true to accept Components V2 and link buttons.
+              const url = new URL(process.env.DISCORD_WEBHOOK);
+              url.searchParams.set('with_components', 'true');
+              const res = await fetch(url, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
-                  content: `${status}: **${name}** [#${issue.number} ${title}](${issue.html_url})`,
+                  flags: 32768, // IS_COMPONENTS_V2
                   allowed_mentions: { parse: [] },
-                  flags: 4, // No link preview.
+                  components: [
+                    {
+                      type: 17, // Container
+                      accent_color: style.color,
+                      components: [
+                        {
+                          type: 9, // Section
+                          components: [
+                            {
+                              type: 10, // TextDisplay
+                              content: lines.join('\n'),
+                            },
+                          ],
+                          accessory: {
+                            type: 2, // Button
+                            style: 5, // Link
+                            label: `View #${issue.number}`,
+                            url: issue.html_url,
+                          },
+                        },
+                      ],
+                    },
+                  ],
                 }),
               });
               if (!res.ok) core.warning(`Discord: ${res.status} ${await res.text()}`);
