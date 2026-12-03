@@ -47,10 +47,15 @@ jobs:
                 .replace(/[\\`*_~|[\]()<>#>]/g, '\\$&')
                 .replace(/^[-+]/, '\\$&');
 
+            // GitHub sometimes drops issue.type on form submissions; fall back to the form headings.
+            const issueBody = issue.body || '';
+            const isFeature = issue.type?.name === 'Feature'
+              || (!issue.type && /^### The idea\s*$/m.test(issueBody));
+            const isBug = issue.type?.name === 'Bug'
+              || (!issue.type && /^### (?:Before reporting|What happened|Game log)\s*$/m.test(issueBody));
+
             async function post(status, name) {
               if (!process.env.DISCORD_WEBHOOK) return;
-              const isFeature = issue.type?.name === 'Feature';
-              const isBug = issue.type?.name === 'Bug';
               const styles = {
                 New: isFeature
                   ? { label: '💡 New Suggestion', color: 0xFDE047, meta: 'Suggested by', actor: issue.user?.login }
@@ -109,7 +114,7 @@ jobs:
 
             if (context.payload.action === 'closed') {
               const name = Object.keys(packs).find(k => have.includes(packs[k].label));
-              const done = issue.type?.name === 'Feature' ? 'Done' : 'Fixed';
+              const done = isFeature ? 'Done' : 'Fixed';
               if (name) await post(issue.state_reason === 'completed' ? done : 'Closed', name);
               return;
             }
