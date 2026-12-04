@@ -54,17 +54,42 @@ jobs:
             const isBug = issue.type?.name === 'Bug'
               || (!issue.type && /^### (?:Before reporting|What happened|Game log)\s*$/m.test(issueBody));
 
+            // Reaction GIF thumbnails hosted in assets/gifs/<pool>/ (served raw so workflow needs no checkout).
+            const gifs = {
+              bug: [
+                'guy_praying.gif', 'walter_meltdown.gif', 'skinner_letter.gif',
+                'walter_falling.gif', 'thousand_yard_cat.gif', 'huh_cat.gif',
+                'cat_shock.gif', 'willem_dafoe.gif', 'doakes.gif',
+                'staring_cat.gif', 'rock_eyebrow.gif', 'monkey_puppet.gif',
+              ],
+              suggestion: [
+                'cat_reading.gif', 'side_eye_dog.gif', 'thinking_cat.gif',
+                'cat_typing.gif', 'cat_squint.gif',
+              ],
+              fixed: [
+                'ai_dog_shirt.gif', 'ai_golden.gif', 'ai_orange_cat.gif',
+                'ai_black_cat.gif', 'ai_white_cat.gif', 'ai_shuffle_kitten.gif',
+                'ai_salsa_kitten.gif', 'dog_dance.gif', 'box_kitten.gif',
+                'husky_dance.gif', 'cat_dance.gif', 'cat_rave.gif',
+                'cat_vibing.gif', 'club_penguin.gif',
+              ],
+              closed: [
+                'gus_fring.gif', 'homelander_stare.gif', 'saul_3d.gif',
+                'emoji_dust.gif', 'peace_out.gif', 'shrek_stare.gif',
+              ],
+            };
+
             async function post(status, name) {
               if (!process.env.DISCORD_WEBHOOK) return;
               const styles = {
                 New: isFeature
-                  ? { label: '💡 New Suggestion', color: 0xFDE047, meta: 'Suggested by', actor: issue.user?.login }
+                  ? { label: '💡 New Suggestion', color: 0xFDE047, meta: 'Suggested by', actor: issue.user?.login, pool: 'suggestion' }
                   : isBug
-                    ? { label: '🐛 New Bug', color: 0xF97316, meta: 'Reported by', actor: issue.user?.login }
-                    : { label: '📋 New Issue', color: 0xF92B7D, meta: 'Opened by', actor: issue.user?.login },
-                Fixed:  { label: '✅ Fixed',  color: 0x22C55E, meta: 'Closed by', actor: context.payload.sender?.login },
-                Done:   { label: '✅ Done',   color: 0x22C55E, meta: 'Closed by', actor: context.payload.sender?.login },
-                Closed: { label: '🚫 Closed', color: 0xEF4444, meta: 'Closed by', actor: context.payload.sender?.login },
+                    ? { label: '🐛 New Bug', color: 0xF97316, meta: 'Reported by', actor: issue.user?.login, pool: 'bug' }
+                    : { label: '📋 New Issue', color: 0xF92B7D, meta: 'Opened by', actor: issue.user?.login, pool: 'bug' },
+                Fixed:  { label: '✅ Fixed',  color: 0x22C55E, meta: 'Closed by', actor: context.payload.sender?.login, pool: 'fixed' },
+                Done:   { label: '✅ Done',   color: 0x22C55E, meta: 'Closed by', actor: context.payload.sender?.login, pool: 'fixed' },
+                Closed: { label: '🚫 Closed', color: 0xEF4444, meta: 'Closed by', actor: context.payload.sender?.login, pool: 'closed' },
               };
               const style = styles[status] || styles.New;
               const rawTitle = String(issue.title || '').replace(/\s+/g, ' ').trim();
@@ -74,6 +99,37 @@ jobs:
                 escapeMd(clipped),
               ];
               if (style.actor) lines.push(`-# ${style.meta} ${escapeMd(style.actor)}`);
+
+              const pool = gifs[style.pool] || [];
+              const file = pool.length ? pool[Math.floor(Math.random() * pool.length)] : null;
+              const gifUrl = file
+                ? `https://raw.githubusercontent.com/${context.repo.owner}/${context.repo.repo}/main/assets/gifs/${style.pool}/${file}`
+                : null;
+              const button = {
+                type: 2, // Button
+                style: 5, // Link
+                label: `View #${issue.number}`,
+                url: issue.html_url,
+              };
+              const cardComponents = gifUrl
+                ? [
+                    {
+                      type: 9, // Section
+                      components: [{ type: 10, content: lines.join('\n') }],
+                      accessory: { type: 11, media: { url: gifUrl } }, // Thumbnail
+                    },
+                    {
+                      type: 1, // ActionRow
+                      components: [button],
+                    },
+                  ]
+                : [
+                    {
+                      type: 9, // Section
+                      components: [{ type: 10, content: lines.join('\n') }],
+                      accessory: button,
+                    },
+                  ];
 
               // Non-application-owned webhooks require ?with_components=true to accept Components V2 and link buttons.
               const url = new URL(process.env.DISCORD_WEBHOOK);
@@ -88,23 +144,7 @@ jobs:
                     {
                       type: 17, // Container
                       accent_color: style.color,
-                      components: [
-                        {
-                          type: 9, // Section
-                          components: [
-                            {
-                              type: 10, // TextDisplay
-                              content: lines.join('\n'),
-                            },
-                          ],
-                          accessory: {
-                            type: 2, // Button
-                            style: 5, // Link
-                            label: `View #${issue.number}`,
-                            url: issue.html_url,
-                          },
-                        },
-                      ],
+                      components: cardComponents,
                     },
                   ],
                 }),
